@@ -1,0 +1,1063 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>نظام المحاضرات التفاعلي - Interactive Lecture System</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.4.7/peerjs.min.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;600;700&display=swap');
+        
+        * { font-family: 'Cairo', sans-serif; }
+        
+        .glass-effect {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        
+        .gradient-bg {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+        
+        .video-container {
+            position: relative;
+            background: #000;
+            border-radius: 12px;
+            overflow: hidden;
+        }
+        
+        .chat-message {
+            animation: slideIn 0.3s ease-out;
+        }
+        
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateX(20px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+        
+        .pulse-ring {
+            position: absolute;
+            border-radius: 50%;
+            animation: pulse-ring 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+        }
+        
+        @keyframes pulse-ring {
+            0% { transform: scale(0.33); }
+            80%, 100% { opacity: 0; }
+        }
+        
+        .recording-dot {
+            animation: blink 1s infinite;
+        }
+        
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0; }
+        }
+        
+        .scrollbar-hide::-webkit-scrollbar { display: none; }
+        .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        .role-card {
+            transition: all 0.3s ease;
+        }
+        .role-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 20px 40px rgba(0,0,0,0.2);
+        }
+
+        .server-status {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            z-index: 50;
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: bold;
+        }
+        .server-status.connecting { background: #fbbf24; color: #000; }
+        .server-status.connected { background: #10b981; color: #fff; }
+        .server-status.error { background: #ef4444; color: #fff; }
+    </style>
+</head>
+<body class="bg-gray-900 text-white min-h-screen">
+
+    <!-- Server Status Indicator -->
+    <div id="serverStatus" class="server-status connecting hidden">
+        <i class="fas fa-circle-notch fa-spin mr-2"></i>
+        <span id="statusText">جاري الاتصال...</span>
+    </div>
+
+    <!-- Landing Page -->
+    <div id="landingPage" class="min-h-screen flex flex-col items-center justify-center p-4">
+        <div class="text-center mb-12">
+            <h1 class="text-5xl font-bold mb-4 bg-gradient-to-r from-blue-400 to-purple-500 bg-clip-text text-transparent">
+                نظام المحاضرات التفاعلي
+            </h1>
+            <p class="text-gray-400 text-xl">منصة متكاملة للتعليم عن بُعد مع بث مباشر ودردشة فورية</p>
+        </div>
+
+        <div class="grid md:grid-cols-2 gap-8 max-w-4xl w-full">
+            <!-- Teacher Card -->
+            <div onclick="selectRole('teacher')" class="role-card cursor-pointer bg-gradient-to-br from-blue-600 to-blue-800 p-8 rounded-2xl border border-blue-400/30">
+                <div class="text-center">
+                    <div class="w-24 h-24 bg-white/20 rounded-full flex items-center justify-center mx-auto mb-4">
+                        <i class="fas fa-chalkboard-teacher text-4xl"></i>
+                    </div>
+                    <h2 class="text-2xl font-bold mb-2">أنا الأستاذ</h2>
+                    <p class="text-blue-200">ابدأ محاضرة جديدة وتحكم في الجلسة</p>
+                    <div class="mt-4 flex items-center justify-center gap-2 text-sm text-blue-300">
+                        <i class="fas fa-video"></i>
+                        <span>بث مباشر + تسجيل</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Student Card -->
+            <div onclick="selectRole('student')" class="role-card cursor-pointer bg-gradient-to-br from-purple-600 to-purple-800 p-8 rounded-2xl border border-purple-400/30">
+                <div class="text-center">
+                    <div class="w-24 h-24 bg-white/20 rounded-full flex items-center justify-center mx-auto mb-4">
+                        <i class="fas fa-user-graduate text-4xl"></i>
+                    </div>
+                    <h2 class="text-2xl font-bold mb-2">أنا الطالب</h2>
+                    <p class="text-purple-200">انضم إلى محاضرة قائمة</p>
+                    <div class="mt-4 flex items-center justify-center gap-2 text-sm text-purple-300">
+                        <i class="fas fa-comments"></i>
+                        <span>مشاهدة + دردشة</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="mt-12 text-center text-gray-500 text-sm">
+            <p>🔒 الاتصال مشفر من طرف إلى طرف | يدعم جميع المتصفحات الحديثة</p>
+            <p class="mt-2 text-xs text-gray-600">إذا واجهت مشاكل في الاتصال، جرب تحديث الصفحة أو استخدام VPN</p>
+        </div>
+    </div>
+
+    <!-- Teacher Dashboard -->
+    <div id="teacherDashboard" class="hidden min-h-screen p-4">
+        <div class="max-w-6xl mx-auto">
+            <!-- Header -->
+            <div class="flex justify-between items-center mb-6 glass-effect p-4 rounded-xl">
+                <div class="flex items-center gap-4">
+                    <div class="w-12 h-12 bg-blue-500 rounded-full flex items-center justify-center">
+                        <i class="fas fa-chalkboard-teacher text-xl"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-xl font-bold">لوحة تحكم الأستاذ</h2>
+                        <p class="text-sm text-gray-400" id="teacherPeerId">جاري التهيئة...</p>
+                    </div>
+                </div>
+                <div class="flex gap-3">
+                    <button id="startLectureBtn" onclick="startLecture()" class="bg-green-500 hover:bg-green-600 px-6 py-2 rounded-lg font-semibold transition flex items-center gap-2" disabled>
+                        <i class="fas fa-play"></i>
+                        بدء المحاضرة
+                    </button>
+                    <button id="stopLectureBtn" onclick="stopLecture()" class="hidden bg-red-500 hover:bg-red-600 px-6 py-2 rounded-lg font-semibold transition flex items-center gap-2">
+                        <i class="fas fa-stop"></i>
+                        إنهاء المحاضرة
+                    </button>
+                </div>
+            </div>
+
+            <div class="grid lg:grid-cols-3 gap-6">
+                <!-- Video Section -->
+                <div class="lg:col-span-2 space-y-4">
+                    <!-- Teacher Video -->
+                    <div class="video-container aspect-video bg-gray-800 relative">
+                        <video id="teacherVideo" autoplay muted playsinline class="w-full h-full object-cover"></video>
+                        <div id="teacherPlaceholder" class="absolute inset-0 flex items-center justify-center">
+                            <div class="text-center">
+                                <i class="fas fa-video-slash text-6xl text-gray-600 mb-4"></i>
+                                <p class="text-gray-400">الكاميرا مغلقة</p>
+                            </div>
+                        </div>
+                        <div id="recordingIndicator" class="hidden absolute top-4 left-4 bg-red-500/80 px-3 py-1 rounded-full flex items-center gap-2">
+                            <div class="w-3 h-3 bg-white rounded-full recording-dot"></div>
+                            <span class="text-sm font-semibold">يتم التسجيل</span>
+                        </div>
+                    </div>
+
+                    <!-- Connected Students -->
+                    <div class="glass-effect p-4 rounded-xl">
+                        <h3 class="font-semibold mb-3 flex items-center gap-2">
+                            <i class="fas fa-users text-blue-400"></i>
+                            الطلاب المتصلين (<span id="studentCount">0</span>)
+                        </h3>
+                        <div id="studentsList" class="flex gap-2 overflow-x-auto pb-2">
+                            <p class="text-gray-400 text-sm">لا يوجد طلاب متصلين بعد</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Chat Section -->
+                <div class="glass-effect rounded-xl flex flex-col h-[600px]">
+                    <div class="p-4 border-b border-gray-700 flex justify-between items-center">
+                        <h3 class="font-semibold flex items-center gap-2">
+                            <i class="fas fa-comments text-green-400"></i>
+                            دردشة المحاضرة
+                        </h3>
+                        <span id="chatStatus" class="text-xs text-gray-400">غير نشط</span>
+                    </div>
+                    
+                    <div id="chatMessages" class="flex-1 overflow-y-auto p-4 space-y-3 scrollbar-hide">
+                        <div class="text-center text-gray-500 text-sm py-8">
+                            ستظهر الرسائل هنا عند بدء المحاضرة
+                        </div>
+                    </div>
+
+                    <div class="p-4 border-t border-gray-700">
+                        <form id="chatForm" onsubmit="sendMessage(event)" class="flex gap-2">
+                            <input type="text" id="messageInput" placeholder="اكتب رسالتك..." 
+                                class="flex-1 bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500" disabled>
+                            <button type="submit" class="bg-blue-500 hover:bg-blue-600 px-4 py-2 rounded-lg transition" disabled id="sendBtn">
+                                <i class="fas fa-paper-plane"></i>
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Saved Lectures -->
+            <div class="mt-8 glass-effect p-6 rounded-xl">
+                <h3 class="text-xl font-bold mb-4 flex items-center gap-2">
+                    <i class="fas fa-archive text-yellow-400"></i>
+                    المحاضرات المحفوظة
+                </h3>
+                <div id="savedLectures" class="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    <p class="text-gray-400 col-span-full">لا توجد محاضرات محفوظة بعد</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Student Dashboard -->
+    <div id="studentDashboard" class="hidden min-h-screen p-4">
+        <div class="max-w-6xl mx-auto">
+            <!-- Join Form -->
+            <div id="joinForm" class="glass-effect p-8 rounded-2xl max-w-md mx-auto mt-20 text-center">
+                <div class="w-20 h-20 bg-purple-500/20 rounded-full flex items-center justify-center mx-auto mb-6">
+                    <i class="fas fa-user-graduate text-3xl text-purple-400"></i>
+                </div>
+                <h2 class="text-2xl font-bold mb-2">انضم إلى محاضرة</h2>
+                <p class="text-gray-400 mb-6">أدخل معرف المحاضرة من الأستاذ</p>
+                
+                <input type="text" id="lectureIdInput" placeholder="معرف المحاضرة (مثال: teacher-abc123)" 
+                    class="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-3 mb-4 text-center focus:outline-none focus:border-purple-500 text-lg tracking-wider">
+                
+                <button onclick="joinLecture()" class="w-full bg-purple-500 hover:bg-purple-600 py-3 rounded-lg font-semibold transition flex items-center justify-center gap-2" id="joinBtn">
+                    <i class="fas fa-sign-in-alt"></i>
+                    الانضمام الآن
+                </button>
+                
+                <p class="mt-4 text-sm text-gray-500">
+                    <i class="fas fa-info-circle"></i>
+                    اطلب معرف المحاضرة من الأستاذ
+                </p>
+            </div>
+
+            <!-- Student View (Hidden initially) -->
+            <div id="studentView" class="hidden">
+                <!-- Header -->
+                <div class="flex justify-between items-center mb-6 glass-effect p-4 rounded-xl">
+                    <div class="flex items-center gap-4">
+                        <div class="w-12 h-12 bg-purple-500 rounded-full flex items-center justify-center">
+                            <i class="fas fa-user-graduate text-xl"></i>
+                        </div>
+                        <div>
+                            <h2 class="text-xl font-bold">عرض الطالب</h2>
+                            <p class="text-sm text-gray-400" id="connectionStatus">متصل</p>
+                        </div>
+                    </div>
+                    <button onclick="leaveLecture()" class="bg-red-500/80 hover:bg-red-600 px-4 py-2 rounded-lg transition">
+                        <i class="fas fa-door-open"></i>
+                        مغادرة
+                    </button>
+                </div>
+
+                <div class="grid lg:grid-cols-3 gap-6">
+                    <!-- Video Stream -->
+                    <div class="lg:col-span-2">
+                        <div class="video-container aspect-video bg-gray-800 relative">
+                            <video id="studentVideo" autoplay playsinline class="w-full h-full object-cover"></video>
+                            <div id="waitingScreen" class="absolute inset-0 flex items-center justify-center bg-gray-900">
+                                <div class="text-center">
+                                    <div class="pulse-ring w-32 h-32 bg-purple-500/30"></div>
+                                    <div class="relative z-10">
+                                        <i class="fas fa-broadcast-tower text-5xl text-purple-400 mb-4 animate-pulse"></i>
+                                        <p class="text-xl font-semibold">جاري انتظار بدء البث...</p>
+                                        <p class="text-gray-400 mt-2">سيبدأ الأستاذ المحاضرة قريباً</p>
+                                    </div>
+                                </div>
+                            </div>
+                            <div id="liveIndicator" class="hidden absolute top-4 left-4 bg-red-500 px-3 py-1 rounded-full flex items-center gap-2">
+                                <div class="w-2 h-2 bg-white rounded-full animate-pulse"></div>
+                                <span class="text-sm font-bold">مباشر</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Chat -->
+                    <div class="glass-effect rounded-xl flex flex-col h-[500px]">
+                        <div class="p-4 border-b border-gray-700">
+                            <h3 class="font-semibold flex items-center gap-2">
+                                <i class="fas fa-comments text-green-400"></i>
+                                الدردشة
+                            </h3>
+                        </div>
+                        
+                        <div id="studentChatMessages" class="flex-1 overflow-y-auto p-4 space-y-3 scrollbar-hide">
+                            <div class="text-center text-gray-500 text-sm py-8">
+                                مرحباً! يمكنك الدردشة هنا
+                            </div>
+                        </div>
+
+                        <div class="p-4 border-t border-gray-700">
+                            <form id="studentChatForm" onsubmit="sendStudentMessage(event)" class="flex gap-2">
+                                <input type="text" id="studentMessageInput" placeholder="اكتب رسالتك..." 
+                                    class="flex-1 bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 focus:outline-none focus:border-purple-500">
+                                <button type="submit" class="bg-purple-500 hover:bg-purple-600 px-4 py-2 rounded-lg transition">
+                                    <i class="fas fa-paper-plane"></i>
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Global Variables
+        let peer = null;
+        let localStream = null;
+        let mediaRecorder = null;
+        let recordedChunks = [];
+        let connections = new Map();
+        let currentRole = null;
+        let lectureId = null;
+        let chatHistory = [];
+        let isLectureActive = false;
+        let connectionAttempts = 0;
+        const MAX_RETRIES = 3;
+
+        // List of free public PeerJS servers to try
+        const PEER_SERVERS = [
+            {
+                host: '0.peerjs.com',
+                port: 443,
+                secure: true,
+                path: '/',
+                pingInterval: 5000
+            },
+            {
+                host: 'peerjs-server.herokuapp.com',
+                port: 443,
+                secure: true,
+                path: '/',
+                pingInterval: 5000
+            }
+        ];
+
+        // Initialize PeerJS with fallback servers
+        async function initPeer(role) {
+            const statusDiv = document.getElementById('serverStatus');
+            const statusText = document.getElementById('statusText');
+            statusDiv.classList.remove('hidden');
+            
+            // Try each server until one works
+            for (let i = 0; i < PEER_SERVERS.length; i++) {
+                const server = PEER_SERVERS[i];
+                
+                try {
+                    statusText.textContent = `جاري الاتصال بالخادم ${i + 1}...`;
+                    statusDiv.className = 'server-status connecting';
+                    
+                    const id = role === 'teacher' 
+                        ? 'teacher-' + Math.random().toString(36).substr(2, 9)
+                        : 'student-' + Math.random().toString(36).substr(2, 9);
+
+                    peer = new Peer(id, {
+                        host: server.host,
+                        port: server.port,
+                        secure: server.secure,
+                        path: server.path,
+                        debug: 1,
+                        config: {
+                            iceServers: [
+                                { urls: 'stun:stun.l.google.com:19302' },
+                                { urls: 'stun:stun1.l.google.com:19302' }
+                            ]
+                        }
+                    });
+
+                    // Wait for connection with timeout
+                    await new Promise((resolve, reject) => {
+                        const timeout = setTimeout(() => {
+                            reject(new Error('Connection timeout'));
+                        }, 10000);
+
+                        peer.on('open', (id) => {
+                            clearTimeout(timeout);
+                            resolve(id);
+                        });
+
+                        peer.on('error', (err) => {
+                            clearTimeout(timeout);
+                            reject(err);
+                        });
+                    });
+
+                    // Success!
+                    statusDiv.className = 'server-status connected';
+                    statusText.innerHTML = '<i class="fas fa-check-circle mr-1"></i> متصل';
+                    setTimeout(() => statusDiv.classList.add('hidden'), 3000);
+
+                    setupPeerEvents(role);
+                    
+                    if (role === 'teacher') {
+                        document.getElementById('teacherPeerId').textContent = 'معرف المحاضرة: ' + peer.id;
+                        document.getElementById('startLectureBtn').disabled = false;
+                        lectureId = peer.id;
+                    }
+                    
+                    return; // Success, exit function
+
+                } catch (err) {
+                    console.error(`Server ${i + 1} failed:`, err);
+                    if (peer) peer.destroy();
+                    
+                    if (i === PEER_SERVERS.length - 1) {
+                        // All servers failed
+                        statusDiv.className = 'server-status error';
+                        statusText.innerHTML = '<i class="fas fa-exclamation-triangle mr-1"></i> فشل الاتصال';
+                        
+                        // Show error message to user
+                        alert('تعذر الاتصال بالخوادم. يرجى:\n1. التحقق من اتصال الإنترنت\n2. تجربة تحديث الصفحة\n3. استخدام VPN إذا كان الاتصال محظوراً في منطقتك');
+                        
+                        // Go back to landing page
+                        location.reload();
+                    }
+                }
+            }
+        }
+
+        function setupPeerEvents(role) {
+            peer.on('connection', (conn) => {
+                console.log('Incoming connection:', conn.peer);
+                handleConnection(conn);
+            });
+
+            peer.on('call', (call) => {
+                console.log('Incoming call from:', call.peer);
+                if (currentRole === 'student') {
+                    call.answer();
+                    call.on('stream', (stream) => {
+                        console.log('Received stream from teacher');
+                        document.getElementById('studentVideo').srcObject = stream;
+                        document.getElementById('waitingScreen').classList.add('hidden');
+                        document.getElementById('liveIndicator').classList.remove('hidden');
+                    });
+                    
+                    call.on('error', (err) => {
+                        console.error('Call error:', err);
+                    });
+                }
+            });
+
+            peer.on('disconnected', () => {
+                console.log('Peer disconnected, attempting reconnect...');
+                peer.reconnect();
+            });
+
+            peer.on('error', (err) => {
+                console.error('Peer error:', err);
+                if (err.type === 'network' || err.type === 'disconnected') {
+                    // Try to reconnect
+                    setTimeout(() => {
+                        if (!peer.destroyed) peer.reconnect();
+                    }, 3000);
+                }
+            });
+
+            peer.on('close', () => {
+                console.log('Peer connection closed');
+            });
+        }
+
+        // Role Selection
+        function selectRole(role) {
+            currentRole = role;
+            document.getElementById('landingPage').classList.add('hidden');
+            
+            if (role === 'teacher') {
+                document.getElementById('teacherDashboard').classList.remove('hidden');
+                initPeer('teacher');
+            } else {
+                document.getElementById('studentDashboard').classList.remove('hidden');
+                initPeer('student');
+            }
+        }
+
+        // Teacher: Start Lecture
+        async function startLecture() {
+            try {
+                // Get media permissions
+                localStream = await navigator.mediaDevices.getUserMedia({
+                    video: { width: 1280, height: 720, facingMode: "user" },
+                    audio: {
+                        echoCancellation: true,
+                        noiseSuppression: true,
+                        sampleRate: 44100
+                    }
+                });
+
+                // Display local video
+                const video = document.getElementById('teacherVideo');
+                video.srcObject = localStream;
+                document.getElementById('teacherPlaceholder').classList.add('hidden');
+
+                // Start recording
+                startRecording();
+
+                // Update UI
+                document.getElementById('startLectureBtn').classList.add('hidden');
+                document.getElementById('stopLectureBtn').classList.remove('hidden');
+                document.getElementById('recordingIndicator').classList.remove('hidden');
+                document.getElementById('chatStatus').textContent = 'نشط';
+                document.getElementById('messageInput').disabled = false;
+                document.getElementById('sendBtn').disabled = false;
+                
+                isLectureActive = true;
+
+                // Add system message
+                addChatMessage('system', 'بدأت المحاضرة! يمكن للطلاب الانضمام الآن.', true);
+
+                // Notify existing connections and call them
+                connections.forEach((conn, studentId) => {
+                    if (conn.open) {
+                        conn.send({ type: 'lecture-started' });
+                        // Call student to send video
+                        const call = peer.call(studentId, localStream);
+                        call.on('error', (err) => {
+                            console.error('Error calling student:', err);
+                        });
+                    }
+                });
+
+            } catch (err) {
+                console.error('Error starting lecture:', err);
+                alert('لا يمكن الوصول إلى الكاميرا. يرجى السماح بالإذن والتأكد من عدم استخدام الكاميرا من قبل تطبيق آخر.');
+            }
+        }
+
+        // Teacher: Stop Lecture
+        function stopLecture() {
+            if (!isLectureActive) return;
+
+            // Stop recording and save
+            stopRecording();
+
+            // Stop streams
+            if (localStream) {
+                localStream.getTracks().forEach(track => track.stop());
+            }
+
+            // Notify students
+            connections.forEach((conn) => {
+                if (conn.open) {
+                    conn.send({ type: 'lecture-ended' });
+                }
+            });
+
+            // Reset UI
+            document.getElementById('teacherVideo').srcObject = null;
+            document.getElementById('teacherPlaceholder').classList.remove('hidden');
+            document.getElementById('startLectureBtn').classList.remove('hidden');
+            document.getElementById('stopLectureBtn').classList.add('hidden');
+            document.getElementById('recordingIndicator').classList.add('hidden');
+            document.getElementById('chatStatus').textContent = 'منتهية';
+            document.getElementById('messageInput').disabled = true;
+            document.getElementById('sendBtn').disabled = true;
+
+            isLectureActive = false;
+            
+            addChatMessage('system', 'انتهت المحاضرة. تم حفظ التسجيل.', true);
+        }
+
+        // Recording Functions
+        function startRecording() {
+            recordedChunks = [];
+            const options = { mimeType: 'video/webm;codecs=vp9,opus' };
+            
+            try {
+                mediaRecorder = new MediaRecorder(localStream, options);
+            } catch (e) {
+                try {
+                    mediaRecorder = new MediaRecorder(localStream, { mimeType: 'video/webm' });
+                } catch (e2) {
+                    mediaRecorder = new MediaRecorder(localStream);
+                }
+            }
+
+            mediaRecorder.ondataavailable = (event) => {
+                if (event.data && event.data.size > 0) {
+                    recordedChunks.push(event.data);
+                }
+            };
+
+            mediaRecorder.onstop = saveRecording;
+            mediaRecorder.onerror = (e) => {
+                console.error('MediaRecorder error:', e);
+            };
+            
+            try {
+                mediaRecorder.start(1000);
+            } catch (e) {
+                console.error('Error starting recorder:', e);
+            }
+        }
+
+        function stopRecording() {
+            if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+                try {
+                    mediaRecorder.stop();
+                } catch (e) {
+                    console.error('Error stopping recorder:', e);
+                }
+            }
+        }
+
+        function saveRecording() {
+            if (recordedChunks.length === 0) {
+                console.warn('No recorded data available');
+                return;
+            }
+
+            try {
+                const blob = new Blob(recordedChunks, { type: 'video/webm' });
+                const url = URL.createObjectURL(blob);
+                const timestamp = new Date().toLocaleString('ar-SA');
+                
+                const lectureData = {
+                    id: Date.now(),
+                    url: url,
+                    timestamp: timestamp,
+                    duration: Math.floor(recordedChunks.length) + ' ثانية',
+                    chatHistory: chatHistory
+                };
+
+                addSavedLecture(lectureData);
+                downloadChatHistory(timestamp);
+            } catch (e) {
+                console.error('Error saving recording:', e);
+            }
+        }
+
+        function addSavedLecture(data) {
+            const container = document.getElementById('savedLectures');
+            
+            if (container.children[0]?.textContent.includes('لا توجد')) {
+                container.innerHTML = '';
+            }
+
+            const card = document.createElement('div');
+            card.className = 'bg-gray-800 p-4 rounded-lg border border-gray-700 hover:border-blue-500 transition';
+            card.innerHTML = `
+                <div class="flex items-start justify-between mb-3">
+                    <div>
+                        <h4 class="font-semibold text-blue-400">محاضرة ${data.timestamp}</h4>
+                        <p class="text-sm text-gray-400">${data.duration} | ${data.chatHistory.length} رسائل</p>
+                    </div>
+                    <i class="fas fa-video text-gray-600"></i>
+                </div>
+                <div class="flex gap-2">
+                    <a href="${data.url}" download="lecture-${data.id}.webm" 
+                        class="flex-1 bg-blue-600 hover:bg-blue-700 py-2 rounded text-center text-sm transition">
+                        <i class="fas fa-download"></i> تحميل الفيديو
+                    </a>
+                    <button onclick="this.closest('.bg-gray-800').remove()" 
+                        class="flex-1 bg-gray-700 hover:bg-gray-600 py-2 rounded text-sm transition">
+                        <i class="fas fa-trash"></i> حذف
+                    </button>
+                </div>
+            `;
+            
+            container.insertBefore(card, container.firstChild);
+        }
+
+        function downloadChatHistory(timestamp) {
+            try {
+                let chatText = `سجل دردشة المحاضرة - ${timestamp}\n`;
+                chatText += `================================\n\n`;
+                
+                chatHistory.forEach(msg => {
+                    chatText += `[${msg.time}] ${msg.sender}: ${msg.text}\n`;
+                });
+
+                const blob = new Blob([chatText], { type: 'text/plain;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `chat-${Date.now()}.txt`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+            } catch (e) {
+                console.error('Error downloading chat:', e);
+            }
+        }
+
+        // Student: Join Lecture
+        function joinLecture() {
+            const teacherId = document.getElementById('lectureIdInput').value.trim();
+            
+            if (!teacherId) {
+                alert('يرجى إدخال معرف المحاضرة');
+                return;
+            }
+
+            if (!peer || peer.destroyed) {
+                alert('الرجاء الانتظار حتى يتم الاتصال بالخادم');
+                return;
+            }
+
+            lectureId = teacherId;
+            const joinBtn = document.getElementById('joinBtn');
+            joinBtn.disabled = true;
+            joinBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> جاري الاتصال...';
+
+            try {
+                // Connect to teacher via data connection
+                const conn = peer.connect(teacherId, {
+                    reliable: true,
+                    metadata: { 
+                        role: 'student', 
+                        name: 'طالب ' + peer.id.substr(-4),
+                        timestamp: Date.now()
+                    }
+                });
+
+                conn.on('open', () => {
+                    console.log('Connected to teacher:', teacherId);
+                    document.getElementById('joinForm').classList.add('hidden');
+                    document.getElementById('studentView').classList.remove('hidden');
+                    
+                    // Request video stream by calling teacher
+                    // We send an empty stream initially, teacher will send their stream back
+                    const emptyStream = new MediaStream();
+                    const call = peer.call(teacherId, emptyStream);
+                    
+                    call.on('stream', (stream) => {
+                        console.log('Received stream from teacher');
+                        const video = document.getElementById('studentVideo');
+                        video.srcObject = stream;
+                        video.play().catch(e => console.error('Error playing video:', e));
+                        document.getElementById('waitingScreen').classList.add('hidden');
+                        document.getElementById('liveIndicator').classList.remove('hidden');
+                    });
+
+                    call.on('error', (err) => {
+                        console.error('Call error:', err);
+                        alert('خطأ في استقبال البث: ' + err.message);
+                    });
+
+                    // If no stream received within 10 seconds, show message
+                    setTimeout(() => {
+                        if (document.getElementById('waitingScreen').classList.contains('hidden') === false) {
+                            addStudentChatMessage('النظام', 'جاري انتظار بدء البث من الأستاذ...');
+                        }
+                    }, 5000);
+                });
+
+                conn.on('data', (data) => {
+                    if (data.type === 'chat') {
+                        addStudentChatMessage(data.sender, data.text);
+                    } else if (data.type === 'lecture-ended') {
+                        alert('انتهت المحاضرة من قبل الأستاذ');
+                        leaveLecture();
+                    } else if (data.type === 'lecture-started') {
+                        addStudentChatMessage('النظام', 'بدأت المحاضرة!');
+                    }
+                });
+
+                conn.on('error', (err) => {
+                    console.error('Connection error:', err);
+                    alert('خطأ في الاتصال: ' + err.message);
+                    joinBtn.disabled = false;
+                    joinBtn.innerHTML = '<i class="fas fa-sign-in-alt"></i> الانضمام الآن';
+                });
+
+                conn.on('close', () => {
+                    console.log('Connection closed');
+                    if (!document.getElementById('studentView').classList.contains('hidden')) {
+                        addStudentChatMessage('النظام', 'انقطع الاتصال بالأستاذ');
+                    }
+                });
+
+                connections.set(teacherId, conn);
+
+            } catch (err) {
+                console.error('Error joining lecture:', err);
+                alert('خطأ: ' + err.message);
+                joinBtn.disabled = false;
+                joinBtn.innerHTML = '<i class="fas fa-sign-in-alt"></i> الانضمام الآن';
+            }
+        }
+
+        function leaveLecture() {
+            connections.forEach((conn) => {
+                try {
+                    conn.close();
+                } catch (e) {}
+            });
+            connections.clear();
+            
+            const video = document.getElementById('studentVideo');
+            if (video.srcObject) {
+                video.srcObject.getTracks().forEach(track => track.stop());
+                video.srcObject = null;
+            }
+            
+            document.getElementById('studentView').classList.add('hidden');
+            document.getElementById('joinForm').classList.remove('hidden');
+            document.getElementById('waitingScreen').classList.remove('hidden');
+            document.getElementById('liveIndicator').classList.add('hidden');
+            document.getElementById('lectureIdInput').value = '';
+            
+            const joinBtn = document.getElementById('joinBtn');
+            joinBtn.disabled = false;
+            joinBtn.innerHTML = '<i class="fas fa-sign-in-alt"></i> الانضمام الآن';
+            
+            // Clear chat
+            document.getElementById('studentChatMessages').innerHTML = `
+                <div class="text-center text-gray-500 text-sm py-8">
+                    مرحباً! يمكنك الدردشة هنا
+                </div>
+            `;
+        }
+
+        // Handle incoming connections (Teacher side)
+        function handleConnection(conn) {
+            conn.on('open', () => {
+                console.log('Student connected:', conn.peer);
+                connections.set(conn.peer, conn);
+                updateStudentList();
+
+                // Send current lecture status
+                if (isLectureActive) {
+                    conn.send({ type: 'lecture-started' });
+                    
+                    // Call student to send stream
+                    if (localStream) {
+                        const call = peer.call(conn.peer, localStream);
+                        call.on('error', (err) => {
+                            console.error('Error calling student:', err);
+                        });
+                    }
+                }
+
+                addChatMessage('النظام', `انضم طالب جديد (${conn.peer.substr(-4)})`, false);
+            });
+
+            conn.on('data', (data) => {
+                if (data.type === 'chat') {
+                    addChatMessage(data.sender, data.text, false);
+                    // Broadcast to other students
+                    connections.forEach((c, peerId) => {
+                        if (peerId !== conn.peer && c.open) {
+                            c.send(data);
+                        }
+                    });
+                }
+            });
+
+            conn.on('close', () => {
+                console.log('Student disconnected:', conn.peer);
+                connections.delete(conn.peer);
+                updateStudentList();
+                addChatMessage('النظام', `غادر طالب (${conn.peer.substr(-4)})`, false);
+            });
+
+            conn.on('error', (err) => {
+                console.error('Connection error with student:', err);
+                connections.delete(conn.peer);
+                updateStudentList();
+            });
+        }
+
+        function updateStudentList() {
+            const count = connections.size;
+            document.getElementById('studentCount').textContent = count;
+            
+            const list = document.getElementById('studentsList');
+            if (count === 0) {
+                list.innerHTML = '<p class="text-gray-400 text-sm">لا يوجد طلاب متصلين بعد</p>';
+            } else {
+                list.innerHTML = '';
+                connections.forEach((conn, peerId) => {
+                    const div = document.createElement('div');
+                    div.className = 'flex-shrink-0 w-12 h-12 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center text-sm font-bold cursor-pointer hover:scale-110 transition';
+                    div.textContent = peerId.substr(-2);
+                    div.title = 'طالب: ' + peerId;
+                    list.appendChild(div);
+                });
+            }
+        }
+
+        // Chat Functions
+        function sendMessage(e) {
+            e.preventDefault();
+            const input = document.getElementById('messageInput');
+            const text = input.value.trim();
+            
+            if (!text || !isLectureActive) return;
+
+            // Add to teacher chat
+            addChatMessage('أنت', text, true);
+            
+            // Broadcast to all students
+            const data = { 
+                type: 'chat', 
+                sender: 'الأستاذ', 
+                text: text, 
+                time: new Date().toLocaleTimeString('ar-SA') 
+            };
+            
+            let sentCount = 0;
+            connections.forEach((conn) => {
+                if (conn.open) {
+                    conn.send(data);
+                    sentCount++;
+                }
+            });
+            
+            // Save to history
+            chatHistory.push(data);
+            
+            input.value = '';
+            
+            if (sentCount === 0) {
+                addChatMessage('النظام', 'لا يوجد طلاب متصلين لاستلام الرسالة', false);
+            }
+        }
+
+        function sendStudentMessage(e) {
+            e.preventDefault();
+            const input = document.getElementById('studentMessageInput');
+            const text = input.value.trim();
+            
+            if (!text) return;
+
+            // Add to student chat locally
+            addStudentChatMessage('أنت', text);
+            
+            // Send to teacher
+            const conn = connections.get(lectureId);
+            if (conn && conn.open) {
+                const data = { 
+                    type: 'chat', 
+                    sender: 'طالب ' + peer.id.substr(-4), 
+                    text: text,
+                    time: new Date().toLocaleTimeString('ar-SA')
+                };
+                conn.send(data);
+            } else {
+                addStudentChatMessage('النظام', 'غير متصل بالأستاذ');
+            }
+            
+            input.value = '';
+        }
+
+        function addChatMessage(sender, text, isMe) {
+            const container = document.getElementById('chatMessages');
+            
+            if (container.children[0]?.classList.contains('text-center')) {
+                container.innerHTML = '';
+            }
+
+            const div = document.createElement('div');
+            div.className = `chat-message flex ${isMe ? 'justify-end' : 'justify-start'}`;
+            
+            const bubble = document.createElement('div');
+            bubble.className = `max-w-[80%] px-4 py-2 rounded-2xl ${
+                isMe 
+                    ? 'bg-blue-500 text-white rounded-br-none' 
+                    : sender === 'النظام' 
+                        ? 'bg-yellow-500/20 text-yellow-200 text-center w-full text-sm' 
+                        : 'bg-gray-700 text-white rounded-bl-none'
+            }`;
+            
+            if (sender !== 'النظام' && !isMe) {
+                bubble.innerHTML = `<div class="text-xs opacity-75 mb-1">${sender}</div>${text}`;
+            } else {
+                bubble.textContent = text;
+            }
+            
+            div.appendChild(bubble);
+            container.appendChild(div);
+            container.scrollTop = container.scrollHeight;
+        }
+
+        function addStudentChatMessage(sender, text) {
+            const container = document.getElementById('studentChatMessages');
+            
+            if (container.children[0]?.classList.contains('text-center')) {
+                container.innerHTML = '';
+            }
+
+            const div = document.createElement('div');
+            div.className = `chat-message flex ${sender === 'أنت' ? 'justify-end' : 'justify-start'}`;
+            
+            const bubble = document.createElement('div');
+            bubble.className = `max-w-[80%] px-4 py-2 rounded-2xl ${
+                sender === 'أنت' 
+                    ? 'bg-purple-500 text-white rounded-br-none' 
+                    : sender === 'الأستاذ'
+                        ? 'bg-blue-600 text-white rounded-bl-none'
+                        : sender === 'النظام'
+                            ? 'bg-yellow-500/20 text-yellow-200 text-center w-full text-xs'
+                            : 'bg-gray-700 text-white rounded-bl-none'
+            }`;
+            
+            if (sender !== 'أنت' && sender !== 'النظام') {
+                bubble.innerHTML = `<div class="text-xs opacity-75 mb-1">${sender}</div>${text}`;
+            } else {
+                bubble.textContent = text;
+            }
+            
+            div.appendChild(bubble);
+            container.appendChild(div);
+            container.scrollTop = container.scrollHeight;
+        }
+
+        // Keyboard shortcuts
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                if (currentRole === 'student' && !document.getElementById('studentView').classList.contains('hidden')) {
+                    if (confirm('هل تريد مغادرة المحاضرة؟')) {
+                        leaveLecture();
+                    }
+                }
+            }
+        });
+
+        // Handle page unload
+        window.addEventListener('beforeunload', () => {
+            if (peer && !peer.destroyed) {
+                connections.forEach(conn => conn.close());
+                peer.destroy();
+            }
+            if (localStream) {
+                localStream.getTracks().forEach(track => track.stop());
+            }
+        });
+    </script>
+</body>
+</html>
